@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"go.icco.me/art/lib/contacts"
 	"go.icco.me/art/lib/cost"
 	"go.icco.me/art/lib/gmail"
 	"go.icco.me/art/lib/models"
@@ -43,6 +44,8 @@ type Triager struct {
 	MaxPerRun           int
 	ConfidenceThreshold float64
 	DryRun              bool
+	// Contacts holds saved-contact addresses; mail from them is never archived.
+	Contacts contacts.Set
 }
 
 // decision is the outcome of decideAction: which labels to add (by name) and
@@ -56,7 +59,7 @@ type decision struct {
 
 // decideAction maps a classification to concrete labels/actions. An archive is
 // downgraded to keep (left untouched) when confidence is low or the message is
-// protected (mailinglist or a conversation Nat sent mail in). A reply is only
+// protected (mailinglist, a saved contact, or a conversation Nat sent mail in). A reply is only
 // flagged with the Art/Reply label for Nat to act on — art never drafts the
 // response. Art/Triaged is always applied.
 func decideAction(cat models.EmailCategory, confidence, threshold float64, archiveProtected bool) decision {
@@ -159,7 +162,11 @@ func (t *Triager) RunAccount(ctx context.Context, runID string, kind models.Acco
 		if mailingList && cls.Category == models.EmailArchive {
 			summary["mailinglist_kept"]++
 		}
-		d := decideAction(cls.Category, cls.Confidence, t.ConfidenceThreshold, mailingList)
+		contact := t.Contacts.HasSender(msg.From)
+		if contact && cls.Category == models.EmailArchive {
+			summary["contact_kept"]++
+		}
+		d := decideAction(cls.Category, cls.Confidence, t.ConfidenceThreshold, mailingList || contact)
 		if d.RemoveInbox {
 			// This is a hard policy guard, independent of the model's verdict.
 			// Check even in dry runs so the recorded action matches a live pass.
