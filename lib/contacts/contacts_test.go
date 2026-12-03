@@ -90,6 +90,7 @@ func TestSetHasSender(t *testing.T) {
 		{"ada@example.com", true},
 		{"Ada Lovelace <ADA@example.com>", true},
 		{`"Lovelace, Ada" <ada@example.com>`, true},
+		{"Bob <bob@example.com>, Ada <ada@example.com>", true},
 		{"bob@example.com", false},
 		{"Ada Lovelace <ada@example.com.evil.test>", false},
 		{"ada@example.com <bob@example.com>", false},

@@ -62,18 +62,22 @@ func (s Set) Add(email string) {
 	}
 }
 
-// HasSender reports whether a From header value names a contact. A header that
-// does not parse matches nothing.
+// HasSender reports whether any author in a From header value is a contact. A
+// header that does not parse matches nothing.
 func (s Set) HasSender(from string) bool {
 	if len(s) == 0 {
 		return false
 	}
-	addr, err := mail.ParseAddress(from)
+	addrs, err := mail.ParseAddressList(from)
 	if err != nil {
 		return false
 	}
-	_, ok := s[normalize(addr.Address)]
-	return ok
+	for _, a := range addrs {
+		if _, ok := s[normalize(a.Address)]; ok {
+			return true
+		}
+	}
+	return false
 }
 
 func normalize(email string) string {
