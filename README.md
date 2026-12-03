@@ -62,7 +62,12 @@ labeled `Art/Reply` for you to handle (Art never writes the reply); `keep` is
 left in place with `Art/Triaged`. Labeling and archiving are the only actions
 Art takes — it never drafts, sends, or deletes mail. Mail you have labeled
 `mailinglist` is never auto-archived, however confident the classifier is — it
-still gets triaged and labeled, just left in the inbox. **Responses to mail you
+still gets triaged and labeled, just left in the inbox. **Mail from your saved
+Google contacts is never auto-archived** either: each run reads "My Contacts"
+(not the auto-saved "Other contacts") from every linked account, and a sender in
+either account's list is protected in both inboxes. The list is held in memory
+for the run and never stored. If it can't be fetched, the run fails rather than
+archive without it. **Responses to mail you
 sent are never auto-archived.** Before archiving, Art checks the conversation's
 message labels and keeps it if any message is marked `SENT`, regardless of the
 classifier's confidence. This protects the whole conversation, including mail
@@ -70,10 +75,12 @@ sent from aliases, without reading sent-message bodies. If the check fails,
 Art leaves the message untouched for a later retry. Decisions you reverse via
 the TUI are fed back into the next run as corrections.
 
-Gmail uses the `gmail.modify` **restricted scope**, so:
+Gmail uses the `gmail.modify` **restricted scope** and contacts use
+`contacts.readonly`, so:
 
-- Re-link both accounts after enabling (the scope was added to the shared
-  consent; existing links break until re-linked).
+- Enable the Gmail API and the People API in the OAuth client's project.
+- Re-link both accounts after a scope is added (scopes share one consent;
+  existing links break until re-linked).
 - The consumer account needs you added as a Test User on the OAuth consent
   screen; the Workspace account may need the OAuth client allowlisted by an admin.
 - Run `TRIAGE_DRY_RUN=true` first — Art classifies and writes audit rows without
