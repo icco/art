@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"go.icco.me/art/lib/contacts"
 	"go.icco.me/art/lib/cost"
 	"go.icco.me/art/lib/gmail"
 	"go.icco.me/art/lib/models"
@@ -320,6 +321,42 @@ func TestRunAccountNeverArchivesMailingList(t *testing.T) {
 		if r.Archived != wantArchived {
 			t.Errorf("row %s archived = %v, want %v", r.GmailMessageID, r.Archived, wantArchived)
 		}
+	}
+}
+
+func TestRunAccountNeverArchivesContactMail(t *testing.T) {
+	tr, gm := newTriager(t, false, map[string]Classification{
+		"m1": {Category: models.EmailArchive, Confidence: 1, Summary: "looks bulk"},
+		"m2": {Category: models.EmailArchive, Confidence: 1, Summary: "newsletter"},
+	})
+	gm.msgs["m1"].From = "Ada Lovelace <Ada@Example.com>"
+	tr.Contacts = contacts.Set{}
+	tr.Contacts.Add("ada@example.com")
+
+	counts := map[string]int{}
+	n, err := tr.RunAccount(context.Background(), uuid.NewString(), models.AccountPersonal, gm, counts)
+	if err != nil || n != 2 {
+		t.Fatalf("processed=%d err=%v", n, err)
+	}
+	if counts["contact_kept"] != 1 {
+		t.Errorf("counts = %v", counts)
+	}
+	for _, c := range gm.modifyCalls {
+		archived := slices.Contains(c.remove, gmail.InboxLabel)
+		if archived != (c.msgID == "m2") {
+			t.Errorf("%s archived = %v: add=%v remove=%v", c.msgID, archived, c.add, c.remove)
+		}
+		if !slices.Contains(c.add, "L_TRIAGED") {
+			t.Errorf("modify %s missing Art/Triaged label, add=%v", c.msgID, c.add)
+		}
+	}
+
+	var row models.EmailMessage
+	if err := tr.DB.Where("gmail_message_id = ?", "m1").First(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	if row.Category != models.EmailArchive || row.Action != models.ActionKeep || row.Archived {
+		t.Errorf("contact row = category %q action %q archived %v", row.Category, row.Action, row.Archived)
 	}
 }
 

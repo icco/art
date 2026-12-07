@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"go.icco.me/art/lib/config"
+	"go.icco.me/art/lib/contacts"
 	"go.icco.me/art/lib/cost"
 	"go.icco.me/art/lib/gmail"
 	"go.icco.me/art/lib/models"
@@ -140,6 +141,14 @@ func (r *Runner) triageAccounts(ctx context.Context, runID string, vals settings
 		return 0, 0, 0
 	}
 
+	// A failed contact fetch stops the pass: archiving without the list could
+	// archive mail from someone it would have protected.
+	known, err := r.loadContacts(ctx)
+	if err != nil {
+		*runErrs = append(*runErrs, err.Error())
+		return 0, 0, 0
+	}
+
 	classifier, err := NewClassifier(ctx, r.Cfg, corrections, guard)
 	if err != nil {
 		*runErrs = append(*runErrs, "classifier: "+err.Error())
@@ -153,6 +162,7 @@ func (r *Runner) triageAccounts(ctx context.Context, runID string, vals settings
 		MaxPerRun:           r.Cfg.Triage.MaxPerRun,
 		ConfidenceThreshold: vals.TriageConfidenceThreshold,
 		DryRun:              vals.TriageDryRun,
+		Contacts:            known,
 	}
 
 	// Triage new inbox mail for each linked account.
@@ -179,6 +189,25 @@ func (r *Runner) triageAccounts(ctx context.Context, runID string, vals settings
 	}
 	log.Infow("triage spend", "spent_usd", guard.SpentUSD(), "budget_usd", guard.BudgetUSD())
 	return processed, classifier.TokensIn(), classifier.TokensOut()
+}
+
+// loadContacts unions the saved contacts of every linked account, so a personal
+// contact is protected in the work inbox too.
+func (r *Runner) loadContacts(ctx context.Context) (contacts.Set, error) {
+	set := contacts.Set{}
+	for _, kind := range []models.AccountKind{models.AccountPersonal, models.AccountWork} {
+		c, err := contacts.NewClient(ctx, r.OAuth, kind)
+		if err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				continue
+			}
+			return nil, fmt.Errorf("%s: client: %w", kind, err)
+		}
+		if err := c.AddEmails(ctx, set); err != nil {
+			return nil, fmt.Errorf("%s: contacts: %w", kind, err)
+		}
+	}
+	return set, nil
 }
 
 // maxCorrections bounds how many recent reversals feed the classifier prompt.

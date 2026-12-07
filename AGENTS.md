@@ -7,7 +7,7 @@ Guidance for coding agents working in this repo. Operator docs live in [README.m
 - `./` — Server entrypoint (`main.go`, binary `art-server`): chi/v5 router, GORM/Postgres, Google OIDC, Prometheus, graceful shutdown, background job queue.
 - `./cmd/art` — Bubble Tea TUI CLI entrypoint.
 - `cli/tui/` — TUI application logic and components. Talks to server over HTTP; auth via `gcloud auth print-identity-token`.
-- `lib/` — Domain packages: `api`, `models`, `oauth`, `gmail`, `email`, `queue`, `config`, `db`, `settings`, `cost`.
+- `lib/` — Domain packages: `api`, `models`, `oauth`, `gmail`, `contacts`, `email`, `queue`, `config`, `db`, `settings`, `cost`.
 
 ## Architecture & Invariants
 
