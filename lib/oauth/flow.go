@@ -17,6 +17,7 @@ import (
 	"google.golang.org/api/gmail/v1"
 	oauthv2 "google.golang.org/api/oauth2/v2"
 	"google.golang.org/api/option"
+	"google.golang.org/api/people/v1"
 )
 
 // Scopes is the set of Google OAuth scopes art requests at account linking.
@@ -26,8 +27,12 @@ import (
 // archiving (removing the INBOX label). Art uses it only to label and archive —
 // it never drafts, sends, or deletes mail. Adding it forces re-consent on every
 // linked account.
+//
+// people.ContactsReadonlyScope lists saved contacts, whose mail is never
+// auto-archived.
 var Scopes = []string{
 	gmail.GmailModifyScope,
+	people.ContactsReadonlyScope,
 	"openid",
 	"https://www.googleapis.com/auth/userinfo.email",
 	"https://www.googleapis.com/auth/userinfo.profile",
