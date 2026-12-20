@@ -66,8 +66,9 @@ still gets triaged and labeled, just left in the inbox. **Mail from your saved
 Google contacts is never auto-archived** either: each run reads "My Contacts"
 (not the auto-saved "Other contacts") from every linked account, and a sender in
 either account's list is protected in both inboxes. The list is held in memory
-for the run and never stored. If it can't be fetched, the run fails rather than
-archive without it. **Responses to mail you
+for the run and never stored. If an account's list can't be fetched, that
+account is skipped for the run rather than archive without it; the other
+account is still triaged, protected by the contacts that did load. **Responses to mail you
 sent are never auto-archived.** Before archiving, Art checks the conversation's
 message labels and keeps it if any message is marked `SENT`, regardless of the
 classifier's confidence. This protects the whole conversation, including mail

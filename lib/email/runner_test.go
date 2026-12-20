@@ -4,16 +4,19 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
 
 	"go.icco.me/art/lib/config"
+	"go.icco.me/art/lib/contacts"
 	"go.icco.me/art/lib/models"
 	"go.icco.me/art/lib/oauth"
 	"go.icco.me/art/lib/settings"
 	"go.icco.me/art/lib/testdb"
 	gutillog "go.icco.me/gutil/logging"
+	"gorm.io/gorm"
 )
 
 func TestRunAllDisabled(t *testing.T) {
@@ -299,5 +302,45 @@ func TestRunAllFailsOnSetupError(t *testing.T) {
 	}
 	if !strings.HasPrefix(latest.Error, "personal: client:") {
 		t.Errorf("error = %q, want the personal account client failure", latest.Error)
+	}
+}
+
+var errScopesDenied = errors.New("insufficient scopes")
+
+func TestCollectContactsIsolatesFailedAccount(t *testing.T) {
+	fetch := func(_ context.Context, kind models.AccountKind, set contacts.Set) error {
+		switch kind {
+		case models.AccountPersonal:
+			set.Add("alice@example.com")
+			return nil
+		default:
+			return errScopesDenied
+		}
+	}
+
+	set, failed := collectContacts(context.Background(), fetch)
+	if !set.HasSender("Alice <alice@example.com>") {
+		t.Error("personal contacts missing after work fetch failed")
+	}
+	if len(failed) != 1 || !errors.Is(failed[models.AccountWork], errScopesDenied) {
+		t.Errorf("failed = %v, want only work", failed)
+	}
+}
+
+func TestCollectContactsSkipsUnlinked(t *testing.T) {
+	fetch := func(_ context.Context, kind models.AccountKind, set contacts.Set) error {
+		if kind == models.AccountWork {
+			return gorm.ErrRecordNotFound
+		}
+		set.Add("bob@example.com")
+		return nil
+	}
+
+	set, failed := collectContacts(context.Background(), fetch)
+	if len(failed) != 0 {
+		t.Errorf("failed = %v, want none for an unlinked account", failed)
+	}
+	if !set.HasSender("bob@example.com") {
+		t.Error("personal contacts missing")
 	}
 }
