@@ -141,13 +141,9 @@ func (r *Runner) triageAccounts(ctx context.Context, runID string, vals settings
 		return 0, 0, 0
 	}
 
-	// A failed contact fetch stops the pass: archiving without the list could
-	// archive mail from someone it would have protected.
-	known, err := r.loadContacts(ctx)
-	if err != nil {
-		*runErrs = append(*runErrs, err.Error())
-		return 0, 0, 0
-	}
+	// An account whose contacts can't be read is skipped, since archiving there
+	// could hit mail from someone it would have protected. The others still run.
+	known, contactErrs := collectContacts(ctx, r.fetchContacts)
 
 	classifier, err := NewClassifier(ctx, r.Cfg, corrections, guard)
 	if err != nil {
@@ -173,6 +169,10 @@ func (r *Runner) triageAccounts(ctx context.Context, runID string, vals settings
 			counts["budget_stopped"]++
 			break
 		}
+		if err, ok := contactErrs[kind]; ok {
+			*runErrs = append(*runErrs, fmt.Sprintf("%s: %v", kind, err))
+			continue
+		}
 		gm, err := gmail.NewClient(ctx, r.OAuth, kind)
 		if err != nil {
 			if !errors.Is(err, gorm.ErrRecordNotFound) {
@@ -191,23 +191,35 @@ func (r *Runner) triageAccounts(ctx context.Context, runID string, vals settings
 	return processed, classifier.TokensIn(), classifier.TokensOut()
 }
 
-// loadContacts unions the saved contacts of every linked account, so a personal
-// contact is protected in the work inbox too.
-func (r *Runner) loadContacts(ctx context.Context) (contacts.Set, error) {
+// contactFetcher adds one account's saved contacts to set.
+type contactFetcher func(ctx context.Context, kind models.AccountKind, set contacts.Set) error
+
+// collectContacts unions the saved contacts of every linked account, so a
+// personal contact is protected in the work inbox too. Accounts whose fetch
+// fails are returned in failed; unlinked accounts are skipped.
+func collectContacts(ctx context.Context, fetch contactFetcher) (contacts.Set, map[models.AccountKind]error) {
 	set := contacts.Set{}
+	failed := map[models.AccountKind]error{}
 	for _, kind := range []models.AccountKind{models.AccountPersonal, models.AccountWork} {
-		c, err := contacts.NewClient(ctx, r.OAuth, kind)
-		if err != nil {
+		if err := fetch(ctx, kind, set); err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				continue
 			}
-			return nil, fmt.Errorf("%s: client: %w", kind, err)
-		}
-		if err := c.AddEmails(ctx, set); err != nil {
-			return nil, fmt.Errorf("%s: contacts: %w", kind, err)
+			failed[kind] = err
 		}
 	}
-	return set, nil
+	return set, failed
+}
+
+func (r *Runner) fetchContacts(ctx context.Context, kind models.AccountKind, set contacts.Set) error {
+	c, err := contacts.NewClient(ctx, r.OAuth, kind)
+	if err != nil {
+		return fmt.Errorf("client: %w", err)
+	}
+	if err := c.AddEmails(ctx, set); err != nil {
+		return fmt.Errorf("contacts: %w", err)
+	}
+	return nil
 }
 
 // maxCorrections bounds how many recent reversals feed the classifier prompt.
